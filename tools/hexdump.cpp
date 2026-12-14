@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cctype>
 #include <cerrno>
 #include <charconv>
 #include <cstddef>
@@ -14,17 +15,17 @@
 #include <span>
 #include <string_view>
 
-#include "itch/framing.hpp"
+#include "net/framing.hpp"
 
 namespace {
 
-std::string_view describe(itch::FrameError error) {
+std::string_view describe(net::FrameError error) {
   switch (error) {
-    case itch::FrameError::TruncatedLength:
+    case net::FrameError::TruncatedLength:
       return "truncated length prefix";
-    case itch::FrameError::TruncatedBody:
+    case net::FrameError::TruncatedBody:
       return "truncated message body";
-    case itch::FrameError::EmptyMessage:
+    case net::FrameError::EmptyMessage:
       return "zero-length message";
   }
   return "unknown framing error";
@@ -32,8 +33,13 @@ std::string_view describe(itch::FrameError error) {
 
 void print_message(std::size_t index, std::size_t offset,
                    std::span<const std::byte> payload) {
-  std::println("#{}  offset={}  len={}  type={}", index, offset, payload.size(),
-               static_cast<char>(payload.front()));
+  const auto type = std::to_integer<unsigned char>(payload.front());
+  std::print("#{}  offset={}  len={}  type=0x{:02x}", index, offset,
+             payload.size(), type);
+  if (std::isprint(type) != 0) {
+    std::print(" '{}'", static_cast<char>(type));
+  }
+  std::println();
   constexpr std::size_t kBytesPerRow = 16;
   for (const auto row : payload | std::views::chunk(kBytesPerRow)) {
     std::print("   ");
@@ -84,12 +90,16 @@ class FileDescriptor {
   int fd_;
 };
 
-// The mapping is never unmapped: it lives until the process exits.
+// Never unmapped: the bytes are used until exit, and the OS unmaps them then.
 std::optional<std::span<const std::byte>> map_file(const char* path) {
   const FileDescriptor fd(open(path, O_RDONLY));
   struct stat info{};
   if (fd.get() < 0 || fstat(fd.get(), &info) != 0) {
     std::println(stderr, "hexdump: {}: {}", path, std::strerror(errno));
+    return std::nullopt;
+  }
+  if (!S_ISREG(info.st_mode)) {
+    std::println(stderr, "hexdump: {}: not a regular file", path);
     return std::nullopt;
   }
   const auto size = static_cast<std::size_t>(info.st_size);
@@ -107,23 +117,21 @@ std::optional<std::span<const std::byte>> map_file(const char* path) {
 bool dump_messages(std::span<const std::byte> data, std::size_t count) {
   std::size_t offset = 0;
   for (std::size_t index = 1; index <= count && offset < data.size(); ++index) {
-    const auto frame = itch::read_frame(data, offset);
+    const auto frame = net::read_frame(data.subspan(offset));
     if (!frame) {
       std::println(stderr, "hexdump: {} at offset {}", describe(frame.error()),
                    offset);
       return false;
     }
     print_message(index, offset, frame->payload);
-    offset = frame->next_offset;
+    offset += frame->wire_size;
   }
   return true;
 }
 
 }  // namespace
 
-// If writing the output fails, terminating is the right outcome for a
-// command-line tool.
-// NOLINTNEXTLINE(bugprone-exception-escape)
+// NOLINTNEXTLINE(bugprone-exception-escape): exit on output failure is fine
 int main(int argc, char** argv) {
   const auto options =
       parse_options(std::span(argv, static_cast<std::size_t>(argc)));
