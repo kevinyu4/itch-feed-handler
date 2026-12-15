@@ -57,5 +57,8 @@ FetchContent_Declare(googletest
   SYSTEM)
 FetchContent_MakeAvailable(googletest)
 
+add_subdirectory(src)
+add_subdirectory(tools)
+
 enable_testing()
 add_subdirectory(tests)
