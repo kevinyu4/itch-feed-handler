@@ -7,28 +7,22 @@ on:
 
 jobs:
   build-and-test:
-    name: ${{ matrix.compiler }} ${{ matrix.sanitizers == 'ON' && 'sanitizers' || 'release' }}
+    name: ${{ matrix.preset }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        compiler: [g++-14, clang++-19]
-        sanitizers: ['OFF', 'ON']
+        preset: [gcc-release, gcc-asan, clang-release, clang-asan]
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build g++-14 clang-19
       - name: Configure
-        env:
-          CXX: ${{ matrix.compiler }}
-        run: >
-          cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=${{ matrix.sanitizers == 'ON' && 'Debug' || 'Release' }}
-          -DENABLE_SANITIZERS=${{ matrix.sanitizers }}
+        run: cmake --preset ${{ matrix.preset }}
       - name: Build
-        run: cmake --build build
+        run: cmake --build --preset ${{ matrix.preset }}
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --preset ${{ matrix.preset }}
 
   lint:
     runs-on: ubuntu-24.04
@@ -39,8 +33,6 @@ jobs:
       - name: clang-format
         run: git ls-files '*.cpp' '*.hpp' | xargs clang-format-19 --dry-run --Werror
       - name: Configure
-        env:
-          CXX: clang++-19
-        run: cmake -S . -B build -G Ninja
+        run: cmake --preset clang-asan
       - name: clang-tidy
-        run: run-clang-tidy-19 -p build -quiet '^(?!.*/_deps/).*$'
+        run: run-clang-tidy-19 -p build/clang-asan -quiet '^(?!.*/_deps/).*$'

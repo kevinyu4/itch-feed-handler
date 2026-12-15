@@ -4,7 +4,7 @@ CLAUDE.local.md
 notes/
 
 # Build output
-build*/
+build/
 compile_commands.json
 
 # Market data (multi-GB, not redistributable)
