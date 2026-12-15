@@ -61,17 +61,12 @@ docs/            format spec, design doc, performance report
 
 Requires Linux (multicast and `perf` behave best there; WSL2 works), a C++23 compiler (GCC 14+ or Clang 19+), CMake 3.28+, and Ninja. GoogleTest is fetched by CMake.
 
-```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build
-```
-
-Sanitizer build:
+Each configuration CI runs is a CMake preset that builds into `build/<preset>`: `gcc-release`, `gcc-asan`, `clang-release` and `clang-asan`. The `asan` presets are Debug builds with AddressSanitizer and UBSan.
 
 ```sh
-cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
-cmake --build build-asan && ctest --test-dir build-asan
+cmake --preset clang-asan
+cmake --build --preset clang-asan
+ctest --preset clang-asan
 ```
 
 ## Getting sample data
